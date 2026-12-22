@@ -89,7 +89,7 @@ export const LANGUAGE_TRACKS: LanguageTrack[] = [
         difficulty: 'Beginner',
         xp: 100,
         estimatedMinutes: 3,
-        imageUrl: '/src/assets/images/chapter_lantern_gate_1797913882586.jpg',
+        imageUrl: './src/assets/images/chapter_lantern_gate_1797913882586.jpg',
         accentHex: '#059669',
         storyText:
           'At dusk, the lantern gate of Briarwick opens only when travelers are greeted by name with the exact glowing banner phrase.',
@@ -229,7 +229,7 @@ export const LANGUAGE_TRACKS: LanguageTrack[] = [
         difficulty: 'Beginner',
         xp: 110,
         estimatedMinutes: 4,
-        imageUrl: '/src/assets/images/chapter_bridge_echoes_1797913882613.jpg',
+        imageUrl: './src/assets/images/chapter_bridge_echoes_1797913882613.jpg',
         accentHex: '#2563EB',
         storyText:
           'A rooftop telescope aligns to a star chart point. Format its coordinates to 1 decimal place with a strict Point type.',

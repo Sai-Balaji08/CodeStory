@@ -22,7 +22,7 @@ export function registerServiceWorker(onSyncRequested: () => void): () => void {
 
   const register = () => {
     navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
+      .register('./sw.js', { scope: './' })
       .then((registration) => {
         registration.addEventListener('updatefound', () => {
           const installing = registration.installing;

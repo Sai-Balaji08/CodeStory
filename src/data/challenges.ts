@@ -57,7 +57,7 @@ export interface PeerLeaderboardRow {
   isCommunitySeed?: boolean;
 }
 
-export const HERO_IMAGE_URL = '/src/assets/images/hero_storycode_journey_1797913880853.jpg';
+export const HERO_IMAGE_URL = './src/assets/images/hero_storycode_journey_1797913880853.jpg';
 
 export const BADGE_DEFS: BadgeDef[] = [
   {
