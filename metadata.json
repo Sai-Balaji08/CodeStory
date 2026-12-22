@@ -1,0 +1,6 @@
+{
+  "name": "StoryCode",
+  "description": "An Android-first interactive story coding platform with an in-browser code editor, instant test validation, AI hints, rubric scoring, editable layered SVG scenes, badges, and leaderboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

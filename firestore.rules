@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidBoundedStringList(items, maxSize) {
+      return items is list
+        && items.size() <= maxSize
+        && (items.size() == 0 || (items[0] is string && items[0].size() >= 1 && items[0].size() <= 64));
+    }
+
+    function isValidUserProgress(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'xp',
+          'streak',
+          'hintsUsed',
+          'completedIds',
+          'earnedBadgeIds',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'xp',
+          'streak',
+          'hintsUsed',
+          'completedIds',
+          'earnedBadgeIds',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 48
+        && data.xp is int
+        && data.xp >= 0
+        && data.xp <= 1000000
+        && data.streak is int
+        && data.streak >= 0
+        && data.streak <= 10000
+        && data.hintsUsed is int
+        && data.hintsUsed >= 0
+        && data.hintsUsed <= 100000
+        && isValidBoundedStringList(data.completedIds, 64)
+        && isValidBoundedStringList(data.earnedBadgeIds, 64)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'avatarInitial',
+          'xp',
+          'solvedCount',
+          'streak',
+          'badgesCount',
+          'isPublic',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'avatarInitial',
+          'xp',
+          'solvedCount',
+          'streak',
+          'badgesCount',
+          'isPublic',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 48
+        && data.avatarInitial is string
+        && data.avatarInitial.size() >= 1
+        && data.avatarInitial.size() <= 2
+        && data.xp is int
+        && data.xp >= 0
+        && data.xp <= 1000000
+        && data.solvedCount is int
+        && data.solvedCount >= 0
+        && data.solvedCount <= 500
+        && data.streak is int
+        && data.streak >= 0
+        && data.streak <= 10000
+        && data.badgesCount is int
+        && data.badgesCount >= 0
+        && data.badgesCount <= 100
+        && data.isPublic is bool
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProgress(incoming(), userId);
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProgress(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'xp',
+          'streak',
+          'hintsUsed',
+          'completedIds',
+          'earnedBadgeIds',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && (
+        existing().isPublic == true
+        || (isSignedIn() && request.auth.uid == userId)
+      );
+      allow list: if existing().isPublic == true && existing().xp >= 0;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidLeaderboardEntry(incoming(), userId);
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'avatarInitial',
+          'xp',
+          'solvedCount',
+          'streak',
+          'badgesCount',
+          'isPublic',
+          'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

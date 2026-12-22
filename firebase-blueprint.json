@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Private learner progress record containing solved challenges, badges, XP, streak, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "xp": {
+          "type": "integer"
+        },
+        "streak": {
+          "type": "integer"
+        },
+        "hintsUsed": {
+          "type": "integer"
+        },
+        "completedIds": {
+          "type": "array"
+        },
+        "earnedBadgeIds": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "xp", "streak", "hintsUsed", "completedIds", "earnedBadgeIds", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public, PII-free leaderboard standing for a learner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "avatarInitial": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2
+        },
+        "xp": {
+          "type": "integer"
+        },
+        "solvedCount": {
+          "type": "integer"
+        },
+        "streak": {
+          "type": "integer"
+        },
+        "badgesCount": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "avatarInitial", "xp", "solvedCount", "streak", "badgesCount", "isPublic", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Owner-only learner progress document. Contains no email, phone, or other PII."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public, PII-free leaderboard rankings queried with where('isPublic', '==', true) and orderBy('xp', 'desc')."
+    }
+  }
+}
