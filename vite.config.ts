@@ -16,17 +16,24 @@ export default defineConfig(() => {
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-        },
+        ...(() => {
+          let resolvedOutDir = path.resolve(__dirname, 'dist');
+          return {
+            configResolved(config: {build: {outDir: string}}): void {
+              resolvedOutDir = path.resolve(__dirname, config.build.outDir);
+            },
+            closeBundle(error?: Error): void {
+              if (error) {
+                return;
+              }
+              const srcAssets = path.resolve(__dirname, 'src/assets');
+              const outAssets = path.resolve(resolvedOutDir, 'src/assets');
+              if (fs.existsSync(resolvedOutDir) && fs.existsSync(srcAssets)) {
+                fs.cpSync(srcAssets, outAssets, {recursive: true, force: true});
+              }
+            },
+          };
+        })(),
       },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
