@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, Flame, Moon, Sun, Trophy } from 'lucide-react';
 import { HERO_IMAGE_URL } from '../data/challenges';
 import {
@@ -27,6 +27,65 @@ interface ChaptersViewProps {
 }
 
 type DifficultyFilter = 'All' | 'Beginner' | 'Easy' | 'Intermediate';
+
+const FROSTED_CARD =
+  'bg-white/88 dark:bg-slate-900/86 backdrop-blur-md border border-slate-200/85 dark:border-slate-700/70 shadow-sm';
+
+function RevealSection({
+  children,
+  className = '',
+  delayMs = 0,
+  immediate = false,
+}: {
+  children: ReactNode;
+  className?: string;
+  delayMs?: number;
+  immediate?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState<boolean>(() => {
+    if (immediate) return true;
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return true;
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  });
+
+  useEffect(() => {
+    if (visible) return;
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setVisible(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -32px 0px' },
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return (
+    <div
+      ref={ref}
+      style={{ transitionDelay: visible && delayMs > 0 ? `${delayMs}ms` : '0ms' }}
+      className={`transition-all duration-700 ease-out will-change-transform ${
+        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-5'
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
 
 export function ChaptersView({
   progress,
@@ -66,8 +125,11 @@ export function ChaptersView({
   return (
     <div className="space-y-8 pb-8">
       {/* Hero Split */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6">
+      <RevealSection immediate>
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <div
+            className={`lg:col-span-7 ${FROSTED_CARD} rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6 transition-shadow duration-300 hover:shadow-md`}
+          >
           <div className="space-y-3">
             <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
               8 Unique Language Tracks · {ALL_UNIQUE_CHAPTERS.length} Original Chapters
@@ -136,14 +198,16 @@ export function ChaptersView({
           )}
         </div>
       </section>
+      </RevealSection>
 
       {/* Language Track Selector + Approach Card */}
+      <RevealSection delayMs={60}>
       <section className="space-y-4" aria-label="Choose programming language track">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white drop-shadow-sm">
             Choose Your Language Track
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs font-medium text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm border border-slate-200/60 dark:border-slate-700/60">
             {activeTrack.name} · {activeTrack.executionLabel}
           </p>
         </div>
@@ -166,8 +230,8 @@ export function ChaptersView({
                 onClick={() => handleTrackSwitch(track.id)}
                 className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer ${
                   active
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+                    : 'bg-white/88 dark:bg-slate-900/86 backdrop-blur-md border border-slate-200/85 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
                 }`}
               >
                 <span className="font-mono text-xs opacity-65">.{track.extension}</span>
@@ -187,7 +251,9 @@ export function ChaptersView({
         </div>
 
         {/* Active Track Approach Banner */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+        <div
+          className={`${FROSTED_CARD} rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 transition-colors duration-300`}
+        >
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <span>{activeTrack.approachTitle}</span>
@@ -223,10 +289,14 @@ export function ChaptersView({
           </div>
         </div>
       </section>
+      </RevealSection>
 
       {/* Progress Strip */}
+      <RevealSection delayMs={90}>
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Learning progress summary">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+        <div
+          className={`${FROSTED_CARD} rounded-2xl p-4 sm:p-5 transition-transform duration-300 hover:-translate-y-0.5`}
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Current Level</p>
           <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             Level {levelInfo.level}
@@ -242,7 +312,9 @@ export function ChaptersView({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+        <div
+          className={`${FROSTED_CARD} rounded-2xl p-4 sm:p-5 transition-transform duration-300 hover:-translate-y-0.5`}
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total XP</p>
           <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {progress.xp}
@@ -252,7 +324,9 @@ export function ChaptersView({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+        <div
+          className={`${FROSTED_CARD} rounded-2xl p-4 sm:p-5 transition-transform duration-300 hover:-translate-y-0.5`}
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Unique Chapters Solved</p>
           <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {progress.completedIds.length} / {ALL_UNIQUE_CHAPTERS.length}
@@ -267,7 +341,9 @@ export function ChaptersView({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+        <div
+          className={`${FROSTED_CARD} rounded-2xl p-4 sm:p-5 transition-transform duration-300 hover:-translate-y-0.5`}
+        >
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Winning Streak</p>
           <p className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums flex items-center gap-2">
             <span>{progress.streak}</span>
@@ -278,22 +354,26 @@ export function ChaptersView({
           </p>
         </div>
       </section>
+      </RevealSection>
 
       {/* Daily Streak Calendar & Bonus Rewards */}
-      <StreakCalendarWidget
-        practiceLog={practiceLog}
-        onClaimReward={onClaimStreakReward}
-        onStartPractice={() => onOpenChallenge(nextChapter.id)}
-      />
+      <RevealSection delayMs={100}>
+        <StreakCalendarWidget
+          practiceLog={practiceLog}
+          onClaimReward={onClaimStreakReward}
+          onStartPractice={() => onOpenChallenge(nextChapter.id)}
+        />
+      </RevealSection>
 
       {/* Active Track's 4 Unique Story Chapters */}
+      <RevealSection delayMs={100}>
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+            <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white drop-shadow-sm">
               {activeTrack.name} Story Chapters
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
               {trackTotalCount} unique chapters written specifically for {activeTrack.name}.
             </p>
           </div>
@@ -323,7 +403,7 @@ export function ChaptersView({
         </div>
 
         {filtered.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-2">
+          <div className={`${FROSTED_CARD} rounded-2xl p-8 text-center space-y-2`}>
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
               No {filter.toLowerCase()} chapters in the {activeTrack.name} track.
             </p>
@@ -344,7 +424,7 @@ export function ChaptersView({
               return (
                 <article
                   key={ch.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between transition-transform duration-150 hover:-translate-y-0.5"
+                  className={`${FROSTED_CARD} rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-md`}
                 >
                   <div>
                     <div className="aspect-[16/9] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
@@ -418,6 +498,7 @@ export function ChaptersView({
           </div>
         )}
       </section>
+      </RevealSection>
     </div>
   );
 }

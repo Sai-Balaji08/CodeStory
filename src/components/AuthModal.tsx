@@ -12,20 +12,71 @@ interface AuthModalProps {
   onContinueGuest: () => void;
 }
 
+function extractAuthCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  return '';
+}
+
 function formatAuthError(err: unknown): string {
+  const code = extractAuthCode(err);
   const raw = err instanceof Error ? err.message : String(err);
-  if (raw.includes('auth/email-already-in-use')) return 'That email already has an account. Try logging in instead.';
-  if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password')) {
+  const combined = `${code} ${raw}`;
+
+  if (
+    combined.includes('auth/operation-not-allowed') ||
+    combined.includes('PASSWORD_LOGIN_DISABLED') ||
+    combined.includes('auth/admin-restricted-operation')
+  ) {
+    return 'Email/Password sign-in is not enabled for this Firebase project yet. Use "Continue with Google" above, or enable Email/Password in Firebase Console → Authentication → Sign-in method.';
+  }
+  if (combined.includes('auth/unauthorized-domain')) {
+    return 'This website domain is not authorized in Firebase Auth yet. Add this domain under Firebase Console → Authentication → Settings → Authorized domains, or continue as guest.';
+  }
+  if (
+    combined.includes('requests-from-referer') ||
+    combined.includes('API_KEY_HTTP_REFERRER_BLOCKED') ||
+    combined.includes('auth/api-key-not-valid')
+  ) {
+    return 'This site URL is blocked by the Firebase API key referrer settings. Add this domain to allowed referrers in Google Cloud Console.';
+  }
+  if (combined.includes('auth/email-already-in-use')) {
+    return 'That email already has an account. Try logging in instead.';
+  }
+  if (combined.includes('auth/invalid-credential') || combined.includes('auth/wrong-password')) {
     return 'Incorrect email or password. Please try again.';
   }
-  if (raw.includes('auth/user-not-found')) return 'No account found for that email. Sign up to create one.';
-  if (raw.includes('auth/weak-password')) return 'Choose a password with at least 6 characters.';
-  if (raw.includes('auth/invalid-email')) return 'Please enter a valid email address.';
-  if (raw.includes('auth/operation-not-allowed')) {
-    return 'Email/Password sign-in is not enabled for this Firebase project yet. Use Google Sign-In below or enable Email/Password in Firebase Console.';
+  if (combined.includes('auth/user-not-found')) {
+    return 'No account found for that email. Sign up to create one.';
   }
-  if (raw.includes('auth/popup-closed-by-user')) return 'Sign-in window was closed before finishing.';
-  return 'Could not complete authentication. Please try again.';
+  if (combined.includes('auth/weak-password')) {
+    return 'Choose a password with at least 6 characters.';
+  }
+  if (combined.includes('auth/invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (combined.includes('auth/user-disabled')) {
+    return 'This account has been disabled.';
+  }
+  if (combined.includes('auth/too-many-requests')) {
+    return 'Too many failed attempts. Wait a minute and try again, or use "Continue with Google" above.';
+  }
+  if (combined.includes('auth/network-request-failed')) {
+    return 'Network error contacting the sign-in server. Check your connection or ad blocker and try again.';
+  }
+  if (combined.includes('auth/popup-blocked')) {
+    return 'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.';
+  }
+  if (combined.includes('auth/cancelled-popup-request')) {
+    return 'A sign-in window is already open. Finish or close it and try again.';
+  }
+  if (combined.includes('auth/popup-closed-by-user')) {
+    return 'Sign-in window was closed before finishing.';
+  }
+  return code
+    ? `Could not complete authentication (${code}). Please try again.`
+    : 'Could not complete authentication. Please try again.';
 }
 
 export function AuthModal({

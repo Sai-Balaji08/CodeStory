@@ -56,6 +56,8 @@ import { RanksView } from './components/RanksView';
 import { LandingPageView } from './components/LandingPageView';
 import { AuthModal, type AuthMode } from './components/AuthModal';
 import { OfflineSyncBanner } from './components/OfflineSyncBanner';
+import { Workspace3DScene } from './components/Workspace3DScene';
+import { clamp01 } from './utils/workspaceTheme3D';
 
 type ViewId = 'landing' | 'chapters' | 'editor' | 'studio' | 'ranks';
 
@@ -104,6 +106,9 @@ function StoryCodeApp() {
   const soundTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const syncQueueRef = useRef<QueuedSyncOperation[]>(syncQueue);
   const isFlushingRef = useRef(false);
+  const chaptersScrollRef = useRef<number>(0);
+  const chaptersScrollBarRef = useRef<HTMLDivElement | null>(null);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(false);
 
   useEffect(() => {
     userRef.current = user;
@@ -149,6 +154,48 @@ function StoryCodeApp() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
   }, [isDark]);
+
+  // Respect prefers-reduced-motion for post-login 3D scroll scene
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onMqChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', onMqChange);
+    return () => mq.removeEventListener('change', onMqChange);
+  }, []);
+
+  // Track scroll progress smoothly without React re-renders on Chapters view
+  useEffect(() => {
+    if (view !== 'chapters') {
+      chaptersScrollRef.current = 0;
+      if (chaptersScrollBarRef.current) {
+        chaptersScrollBarRef.current.style.transform = 'scaleX(0)';
+      }
+      return;
+    }
+
+    const updateScroll = () => {
+      const doc = document.documentElement;
+      const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const next = clamp01(window.scrollY / maxScroll);
+      chaptersScrollRef.current = next;
+      if (chaptersScrollBarRef.current) {
+        chaptersScrollBarRef.current.style.transform = `scaleX(${next})`;
+      }
+    };
+
+    chaptersScrollRef.current = 0;
+    updateScroll();
+    const raf = window.requestAnimationFrame(updateScroll);
+    window.addEventListener('scroll', updateScroll, { passive: true });
+    window.addEventListener('resize', updateScroll);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', updateScroll);
+      window.removeEventListener('resize', updateScroll);
+    };
+  }, [view, selectedLanguage]);
 
   // Persist local guest copy whenever progress changes
   useEffect(() => {
@@ -552,9 +599,20 @@ function StoryCodeApp() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8FA] text-slate-900 dark:bg-[#0B1220] dark:text-slate-100">
+    <div
+      className={`relative min-h-screen flex flex-col overflow-x-clip text-slate-900 dark:text-slate-100 transition-colors duration-500 ${
+        view === 'chapters' ? 'bg-transparent' : 'bg-[#F6F8FA] dark:bg-[#0B1220]'
+      }`}
+    >
+      {view === 'chapters' && (
+        <Workspace3DScene
+          scrollProgressRef={chaptersScrollRef}
+          isDark={isDark}
+          reducedMotion={prefersReducedMotion}
+        />
+      )}
       {/* Top App Bar (Strict 3-zone contract on desktop, compact 56px on Android) */}
-      <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 h-14 sm:h-16 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 transition-colors duration-300">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -619,10 +677,18 @@ function StoryCodeApp() {
             )}
           </div>
         </div>
+        {view === 'chapters' && (
+          <div
+            ref={chaptersScrollBarRef}
+            aria-hidden="true"
+            className="absolute left-0 right-0 bottom-0 h-[2px] bg-gradient-to-r from-indigo-500 via-teal-400 to-rose-400 origin-left pointer-events-none"
+            style={{ transform: 'scaleX(0)' }}
+          />
+        )}
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-10">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-10">
         <OfflineSyncBanner
           isOnline={isOnline}
           pendingCount={syncQueue.length}
