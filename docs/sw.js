@@ -1,5 +1,5 @@
-const CACHE_VERSION = 'storycode-shell-v4';
-const RUNTIME_CACHE = 'storycode-runtime-v4';
+const CACHE_VERSION = 'storycode-shell-v5';
+const RUNTIME_CACHE = 'storycode-runtime-v5';
 const FONT_CACHE = 'storycode-fonts-v1';
 const SYNC_TAG = 'storycode-progress-sync';
 

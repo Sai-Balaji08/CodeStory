@@ -14,6 +14,7 @@ import { buildLayeredSvg } from '../utils/svgLayers';
 import { SafeSvgPreview } from './SafeSvgPreview';
 import { StreakCalendarWidget } from './StreakCalendarWidget';
 import { SkillRadarPanel } from './SkillRadarPanel';
+import { SyllabusRoadmapPanel } from './SyllabusRoadmapPanel';
 
 interface ChaptersViewProps {
   progress: ProgressSnapshot;
@@ -324,6 +325,15 @@ export function ChaptersView({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {activeTrack.executionLabel}
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                document.getElementById('open-syllabus')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="text-xs font-semibold text-indigo-700 dark:text-teal-300 hover:underline cursor-pointer"
+            >
+              View full {activeTrack.name} syllabus ↓
+            </button>
           </div>
         </div>
       </section>
@@ -548,6 +558,14 @@ export function ChaptersView({
           </div>
         )}
       </section>
+      </RevealSection>
+
+      {/* Open Learning Syllabus & Free Reference Guides */}
+      <RevealSection delayMs={100}>
+        <SyllabusRoadmapPanel
+          selectedLanguage={selectedLanguage}
+          activePreset={activePreset}
+        />
       </RevealSection>
     </div>
   );
