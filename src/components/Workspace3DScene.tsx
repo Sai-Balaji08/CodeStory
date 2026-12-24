@@ -2,10 +2,12 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clamp01, sampleAtmosphere, sampleCameraPose } from '../utils/workspaceTheme3D';
+import type { ThemePreset } from '../utils/themes';
 
 interface Workspace3DSceneProps {
   scrollProgressRef: React.MutableRefObject<number>;
   isDark: boolean;
+  themePreset?: ThemePreset;
   reducedMotion?: boolean;
 }
 
@@ -337,17 +339,150 @@ function createStarlightObeliskGroup(): {
   return { group, haloA, haloB, crystal, disposables: { geometries, materials, textures } };
 }
 
+interface AuroraRibbonEntry {
+  mesh: THREE.Mesh;
+  baseY: Float32Array;
+  baseZ: Float32Array;
+  speed: number;
+  amp: number;
+  phase: number;
+}
+
+function createAuroraAlphaTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0.0, '#000000');
+    grad.addColorStop(0.28, '#555555');
+    grad.addColorStop(0.58, '#ffffff');
+    grad.addColorStop(0.84, '#666666');
+    grad.addColorStop(1.0, '#000000');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+function createAuroraRibbons(): {
+  group: THREE.Group;
+  ribbons: AuroraRibbonEntry[];
+  materials: THREE.MeshBasicMaterial[];
+  disposables: Disposables;
+} {
+  const group = new THREE.Group();
+  const ribbons: AuroraRibbonEntry[] = [];
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.MeshBasicMaterial[] = [];
+  const alphaTex = createAuroraAlphaTexture();
+
+  const configs = [
+    { color: '#2DD4BF', x: 0, y: 6.8, z: -18, width: 38, height: 6.2, speed: 0.9, amp: 0.85, phase: 0.0, rotY: 0.08, opacity: 0.42 },
+    { color: '#818CF8', x: -2, y: 7.4, z: -46, width: 42, height: 6.8, speed: 0.72, amp: 1.0, phase: 1.7, rotY: -0.1, opacity: 0.38 },
+    { color: '#38BDF8', x: 2, y: 6.6, z: -74, width: 40, height: 6.4, speed: 0.82, amp: 0.9, phase: 3.1, rotY: 0.06, opacity: 0.4 },
+    { color: '#F472B6', x: 0, y: 8.2, z: -96, width: 44, height: 7.0, speed: 0.65, amp: 1.1, phase: 4.4, rotY: -0.05, opacity: 0.34 },
+  ];
+
+  for (const cfg of configs) {
+    const geo = new THREE.PlaneGeometry(cfg.width, cfg.height, 36, 1);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const baseY = new Float32Array(pos.count);
+    const baseZ = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i += 1) {
+      const px = pos.getX(i);
+      const arch = Math.sin((px / cfg.width + 0.5) * Math.PI) * 1.4;
+      const waveZ = Math.sin(px * 0.24 + cfg.phase) * 2.2;
+      pos.setY(i, pos.getY(i) + arch);
+      pos.setZ(i, waveZ);
+      baseY[i] = pos.getY(i);
+      baseZ[i] = pos.getZ(i);
+    }
+    pos.needsUpdate = true;
+
+    const mat = new THREE.MeshBasicMaterial({
+      color: cfg.color,
+      alphaMap: alphaTex,
+      transparent: true,
+      opacity: cfg.opacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(cfg.x, cfg.y, cfg.z);
+    mesh.rotation.y = cfg.rotY;
+    group.add(mesh);
+
+    geometries.push(geo);
+    materials.push(mat);
+    ribbons.push({ mesh, baseY, baseZ, speed: cfg.speed, amp: cfg.amp, phase: cfg.phase });
+  }
+
+  return { group, ribbons, materials, disposables: { geometries, materials, textures: [alphaTex] } };
+}
+
+function createCelestialArch(colorHex: string, accentHex: string): {
+  group: THREE.Group;
+  outer: THREE.Mesh;
+  inner: THREE.Mesh;
+  disposables: Disposables;
+} {
+  const group = new THREE.Group();
+  const outerGeo = new THREE.TorusGeometry(6.8, 0.14, 14, 72);
+  const innerGeo = new THREE.TorusGeometry(5.6, 0.06, 12, 64);
+  const outerMat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    emissive: colorHex,
+    emissiveIntensity: 0.72,
+    roughness: 0.25,
+    metalness: 0.55,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const innerMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+    metalness: 0.65,
+    transparent: true,
+    opacity: 0.58,
+  });
+  const outer = new THREE.Mesh(outerGeo, outerMat);
+  outer.position.y = 3.0;
+  const inner = new THREE.Mesh(innerGeo, innerMat);
+  inner.position.y = 3.0;
+  group.add(outer, inner);
+  return {
+    group,
+    outer,
+    inner,
+    disposables: { geometries: [outerGeo, innerGeo], materials: [outerMat, innerMat], textures: [] },
+  };
+}
+
 export function Workspace3DScene({
   scrollProgressRef,
   isDark,
+  themePreset,
   reducedMotion = false,
 }: Workspace3DSceneProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const isDarkRef = useRef(isDark);
+  const presetRef = useRef<ThemePreset | undefined>(themePreset);
 
   useEffect(() => {
     isDarkRef.current = isDark;
   }, [isDark]);
+
+  useEffect(() => {
+    presetRef.current = themePreset;
+  }, [themePreset]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -423,43 +558,60 @@ export function Workspace3DScene({
     rimLight.position.set(10, 6, -18);
     scene.add(rimLight);
 
-    // 4 Aurora Observatory monuments framed along the left/right margins opposite the workspace cards
+    // Sweeping animated 3D aurora ribbons across the upper sky corridor
+    const aurora = createAuroraRibbons();
+    scene.add(aurora.group);
+
+    // Glowing celestial portal rings the camera flies through as the user scrolls
+    const arch1 = createCelestialArch('#6366F1', '#2DD4BF');
+    arch1.group.position.set(0, 0.2, -14.0);
+    scene.add(arch1.group);
+
+    const arch2 = createCelestialArch('#14B8A6', '#38BDF8');
+    arch2.group.position.set(0, 0.4, -42.0);
+    scene.add(arch2.group);
+
+    const arch3 = createCelestialArch('#A78BFA', '#F59E0B');
+    arch3.group.position.set(0, 0.5, -70.0);
+    scene.add(arch3.group);
+
+    // 4 Aurora Observatory monuments framed along the journey: Astrolabe right in the open Hero window
     const astrolabe = createAstrolabeGroup();
-    astrolabe.group.position.set(-7.6, -0.35, -1.5);
-    astrolabe.group.scale.setScalar(1.08);
+    astrolabe.group.position.set(3.15, -0.35, -0.5);
+    astrolabe.group.scale.setScalar(1.12);
     scene.add(astrolabe.group);
 
     const prisms = createAuroraPrismsGroup();
-    prisms.group.position.set(7.8, -0.3, -29.0);
-    prisms.group.scale.setScalar(1.12);
+    prisms.group.position.set(-5.1, -0.3, -29.0);
+    prisms.group.scale.setScalar(1.18);
     scene.add(prisms.group);
 
     const sundial = createSundialGroup(maxAnisotropy);
-    sundial.group.position.set(-7.4, -0.3, -57.0);
-    sundial.group.scale.setScalar(1.08);
+    sundial.group.position.set(5.1, -0.3, -57.0);
+    sundial.group.scale.setScalar(1.14);
     scene.add(sundial.group);
 
     const obelisk = createStarlightObeliskGroup();
-    obelisk.group.position.set(7.2, -0.5, -84.0);
-    obelisk.group.scale.setScalar(1.05);
+    obelisk.group.position.set(-4.8, -0.45, -84.0);
+    obelisk.group.scale.setScalar(1.12);
     scene.add(obelisk.group);
 
-    // Instanced subtle aurora stardust diamonds
-    const MOTE_COUNT = 96;
-    const moteGeo = new THREE.OctahedronGeometry(0.11, 0);
+    // Instanced sparkling aurora stardust diamonds spread through the full view
+    const MOTE_COUNT = 120;
+    const moteGeo = new THREE.OctahedronGeometry(0.12, 0);
     const moteMat = new THREE.MeshStandardMaterial({
-      color: '#BAE6FD',
+      color: '#E0F2FE',
       emissive: '#2DD4BF',
-      emissiveIntensity: 0.95,
-      roughness: 0.22,
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
     });
     const motes = new THREE.InstancedMesh(moteGeo, moteMat, MOTE_COUNT);
     const moteSeeds = Array.from({ length: MOTE_COUNT }, (_, i) => ({
-      x: (i % 2 === 0 ? -1 : 1) * (4.2 + ((i * 53) % 80) / 10),
-      y: 0.4 + ((i * 43) % 72) / 10,
-      z: 6 - (i / MOTE_COUNT) * 98,
-      phase: i * 0.72,
-      scale: 0.6 + ((i * 23) % 8) * 0.09,
+      x: ((i * 73) % 180) / 10 - 9,
+      y: 0.2 + ((i * 47) % 82) / 10,
+      z: 7 - (i / MOTE_COUNT) * 102,
+      phase: i * 0.68,
+      scale: 0.65 + ((i * 29) % 9) * 0.1,
     }));
     moteSeeds.forEach((s, i) => {
       _dummy.position.set(s.x, s.y, s.z);
@@ -490,6 +642,17 @@ export function Workspace3DScene({
       renderer.setSize(w, h);
     };
     window.addEventListener('resize', handleResize);
+
+    // Subtle pointer parallax so the 3D observatory responds gently to mouse movement
+    const pointerTarget = { x: 0, y: 0 };
+    const pointerSmooth = { x: 0, y: 0 };
+    const handlePointerMove = (e: MouseEvent) => {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      pointerTarget.x = (e.clientX / w - 0.5) * 2;
+      pointerTarget.y = (e.clientY / h - 0.5) * 2;
+    };
+    window.addEventListener('mousemove', handlePointerMove, { passive: true });
 
     let frameId = 0;
     let disposed = false;
@@ -526,11 +689,25 @@ export function Workspace3DScene({
         ? targetProgress
         : THREE.MathUtils.damp(smoothProgress, targetProgress, 6.5, dt);
 
-      const pose = sampleCameraPose(smoothProgress);
-      camera.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
-      camera.lookAt(pose.look[0], pose.look[1], pose.look[2]);
+      pointerSmooth.x = reducedMotion ? 0 : THREE.MathUtils.damp(pointerSmooth.x, pointerTarget.x, 4.5, dt);
+      pointerSmooth.y = reducedMotion ? 0 : THREE.MathUtils.damp(pointerSmooth.y, pointerTarget.y, 4.5, dt);
 
-      const atmo = sampleAtmosphere(smoothProgress, isDarkRef.current);
+      const pose = sampleCameraPose(smoothProgress);
+      const isNarrow = (container?.clientWidth || window.innerWidth) < 1024;
+      const mobileCenterShift = isNarrow ? 1.55 * (1 - Math.min(1, smoothProgress * 3.5)) : 0;
+      camera.position.set(
+        pose.pos[0] + pointerSmooth.x * 0.6 + mobileCenterShift,
+        pose.pos[1] - pointerSmooth.y * 0.32,
+        pose.pos[2] + (isNarrow ? 1.4 : 0),
+      );
+      camera.lookAt(
+        pose.look[0] + pointerSmooth.x * 0.25 + mobileCenterShift * 0.6,
+        pose.look[1] - pointerSmooth.y * 0.14,
+        pose.look[2],
+      );
+
+      const activePreset = presetRef.current;
+      const atmo = sampleAtmosphere(smoothProgress, isDarkRef.current, activePreset?.skyStops);
       const bgColor = scene.background as THREE.Color;
       bgTarget.setRGB(atmo.rgb[0], atmo.rgb[1], atmo.rgb[2], THREE.SRGBColorSpace);
       const colorStep = isSoftwareGl ? 1 : Math.min(1, 1 - Math.exp(-12 * dt));
@@ -550,44 +727,93 @@ export function Workspace3DScene({
       rimTarget.setRGB(atmo.rimRgb[0], atmo.rimRgb[1], atmo.rimRgb[2], THREE.SRGBColorSpace);
       rimLight.color.lerp(rimTarget, colorStep);
 
+      // Adjust aurora curtain color & intensity to active theme preset
+      const targetRibbonOpacity = isDarkRef.current ? 0.46 : 0.32;
+      for (let r = 0; r < aurora.materials.length; r += 1) {
+        const mat = aurora.materials[r];
+        mat.blending = isDarkRef.current ? THREE.AdditiveBlending : THREE.NormalBlending;
+        mat.opacity = targetRibbonOpacity * (r === 3 ? 0.82 : 1);
+        const targetHex = activePreset?.ribbonColors[r];
+        if (targetHex) {
+          rimTarget.set(targetHex);
+          mat.color.lerp(rimTarget, colorStep);
+        }
+      }
+
+      if (activePreset) {
+        rimTarget.set(activePreset.archColors[0]);
+        for (const a of [arch1, arch2, arch3]) {
+          const oMat = a.outer.material as THREE.MeshStandardMaterial;
+          oMat.color.lerp(rimTarget, colorStep);
+          oMat.emissive.lerp(rimTarget, colorStep);
+        }
+        rimTarget.set(activePreset.archColors[1]);
+        for (const a of [arch1, arch2, arch3]) {
+          const iMat = a.inner.material as THREE.MeshStandardMaterial;
+          iMat.color.lerp(rimTarget, colorStep);
+          iMat.emissive.lerp(rimTarget, colorStep);
+        }
+      }
+
       const motionMul = reducedMotion ? 0 : 1;
 
-      astrolabe.outerRing.rotation.y = elapsed * 0.28 * motionMul + smoothProgress * Math.PI * 1.4;
-      astrolabe.outerRing.rotation.x = 0.22 + Math.sin(elapsed * 0.4) * 0.14 * motionMul;
-      astrolabe.innerRing.rotation.z = -elapsed * 0.42 * motionMul - smoothProgress * Math.PI * 2;
-      astrolabe.coreGroup.rotation.y = elapsed * 0.72 * motionMul;
-      astrolabe.coreGroup.position.y = 3.1 + Math.sin(elapsed * 1.3) * 0.14 * motionMul;
+      if (!reducedMotion) {
+        for (const rib of aurora.ribbons) {
+          const posAttr = rib.mesh.geometry.attributes.position as THREE.BufferAttribute;
+          for (let i = 0; i < posAttr.count; i += 1) {
+            const px = posAttr.getX(i);
+            const wave = Math.sin(elapsed * rib.speed + px * 0.22 + rib.phase) * rib.amp;
+            posAttr.setY(i, rib.baseY[i] + wave * 0.55);
+            posAttr.setZ(i, rib.baseZ[i] + wave);
+          }
+          posAttr.needsUpdate = true;
+        }
+      }
+
+      arch1.outer.rotation.z = elapsed * 0.16 * motionMul + smoothProgress * 1.4;
+      arch1.inner.rotation.z = -elapsed * 0.22 * motionMul - smoothProgress * 2.1;
+      arch2.outer.rotation.z = -elapsed * 0.14 * motionMul + smoothProgress * 1.8;
+      arch2.inner.rotation.z = elapsed * 0.2 * motionMul - smoothProgress * 1.5;
+      arch3.outer.rotation.z = elapsed * 0.18 * motionMul + smoothProgress * 2.0;
+      arch3.inner.rotation.z = -elapsed * 0.26 * motionMul - smoothProgress * 2.4;
+
+      astrolabe.outerRing.rotation.y = elapsed * 0.48 * motionMul + smoothProgress * Math.PI * 1.8;
+      astrolabe.outerRing.rotation.x = 0.22 + Math.sin(elapsed * 0.6) * 0.2 * motionMul;
+      astrolabe.innerRing.rotation.z = -elapsed * 0.72 * motionMul - smoothProgress * Math.PI * 2.4;
+      astrolabe.coreGroup.rotation.y = elapsed * 1.15 * motionMul;
+      astrolabe.coreGroup.position.y = 3.1 + Math.sin(elapsed * 1.8) * 0.2 * motionMul;
       astrolabe.pearls.forEach((p, i) => {
-        const a = (i / 4) * Math.PI * 2 + elapsed * 0.35 * motionMul + smoothProgress * 2.0;
-        p.position.set(Math.cos(a) * 2.75, 3.1 + Math.sin(a * 2) * 0.42, Math.sin(a) * 2.1);
+        const a = (i / 4) * Math.PI * 2 + elapsed * 0.62 * motionMul + smoothProgress * 2.4;
+        p.position.set(Math.cos(a) * 2.75, 3.1 + Math.sin(a * 2) * 0.48, Math.sin(a) * 2.1);
       });
 
-      prisms.ring.rotation.z = elapsed * 0.3 * motionMul + smoothProgress * 2.2;
+      prisms.ring.rotation.z = elapsed * 0.45 * motionMul + smoothProgress * 2.4;
       prisms.prisms.forEach((mesh, i) => {
         const baseScale = 0.65 + (i % 3) * 0.26;
-        mesh.position.y = 1.55 * baseScale + Math.sin(elapsed * 1.1 + i * 1.1) * 0.18 * motionMul;
-        mesh.rotation.y = elapsed * 0.25 * motionMul + smoothProgress * 1.5;
+        mesh.position.y = 1.55 * baseScale + Math.sin(elapsed * 1.5 + i * 1.1) * 0.26 * motionMul;
+        mesh.rotation.y = elapsed * 0.42 * motionMul + smoothProgress * 1.8;
       });
 
       sundial.dayOrbs.forEach((orb, i) => {
-        const a = (i / 7) * Math.PI * 2 + elapsed * 0.26 * motionMul + smoothProgress * 1.9;
-        orb.position.set(Math.cos(a) * 2.85, 2.0 + Math.sin(a * 2) * 0.35, Math.sin(a) * 2.2);
+        const a = (i / 7) * Math.PI * 2 + elapsed * 0.42 * motionMul + smoothProgress * 2.2;
+        orb.position.set(Math.cos(a) * 2.85, 2.0 + Math.sin(a * 2) * 0.42, Math.sin(a) * 2.2);
       });
-      sundial.gnomon.rotation.y = smoothProgress * Math.PI * 0.8;
+      sundial.gnomon.rotation.y = smoothProgress * Math.PI * 1.2 + elapsed * 0.15 * motionMul;
 
-      obelisk.haloA.rotation.z = elapsed * 0.45 * motionMul + smoothProgress * Math.PI;
-      obelisk.haloB.rotation.z = -elapsed * 0.55 * motionMul - smoothProgress * Math.PI;
-      obelisk.crystal.rotation.y = elapsed * 0.8 * motionMul;
-      obelisk.crystal.position.y = 5.95 + Math.sin(elapsed * 1.5) * 0.16 * motionMul;
+      obelisk.haloA.rotation.z = elapsed * 0.65 * motionMul + smoothProgress * Math.PI * 1.4;
+      obelisk.haloB.rotation.z = -elapsed * 0.78 * motionMul - smoothProgress * Math.PI * 1.6;
+      obelisk.crystal.rotation.y = elapsed * 1.1 * motionMul;
+      obelisk.crystal.position.y = 5.95 + Math.sin(elapsed * 1.9) * 0.22 * motionMul;
 
       if (!reducedMotion) {
         moteSeeds.forEach((s, i) => {
           _dummy.position.set(
-            s.x + Math.sin(elapsed * 0.5 + s.phase) * 0.25,
-            s.y + Math.cos(elapsed * 0.7 + s.phase) * 0.22,
+            s.x + Math.sin(elapsed * 0.65 + s.phase) * 0.35,
+            s.y + Math.cos(elapsed * 0.85 + s.phase) * 0.28,
             s.z,
           );
-          _dummy.rotation.y = elapsed * 0.8 + s.phase;
+          _dummy.rotation.y = elapsed * 1.1 + s.phase;
+          _dummy.rotation.x = elapsed * 0.5 + s.phase;
           _dummy.scale.setScalar(s.scale);
           _dummy.updateMatrix();
           motes.setMatrixAt(i, _dummy.matrix);
@@ -610,10 +836,15 @@ export function Workspace3DScene({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('mousemove', handlePointerMove);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       [
+        ...aurora.disposables.geometries,
+        ...arch1.disposables.geometries,
+        ...arch2.disposables.geometries,
+        ...arch3.disposables.geometries,
         ...astrolabe.disposables.geometries,
         ...prisms.disposables.geometries,
         ...sundial.disposables.geometries,
@@ -621,6 +852,10 @@ export function Workspace3DScene({
         moteGeo,
       ].forEach((g) => g.dispose());
       [
+        ...aurora.disposables.materials,
+        ...arch1.disposables.materials,
+        ...arch2.disposables.materials,
+        ...arch3.disposables.materials,
         ...astrolabe.disposables.materials,
         ...prisms.disposables.materials,
         ...sundial.disposables.materials,
@@ -628,6 +863,10 @@ export function Workspace3DScene({
         moteMat,
       ].forEach((m) => m.dispose());
       [
+        ...aurora.disposables.textures,
+        ...arch1.disposables.textures,
+        ...arch2.disposables.textures,
+        ...arch3.disposables.textures,
         ...astrolabe.disposables.textures,
         ...prisms.disposables.textures,
         ...sundial.disposables.textures,

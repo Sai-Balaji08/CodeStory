@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, CheckCircle2, Flame, Moon, Sun, Trophy } from 'lucide-react';
-import { HERO_IMAGE_URL } from '../data/challenges';
+import { ArrowDown, ArrowRight, CheckCircle2, Flame, Moon, Share2, Sparkles, Sun, Trophy } from 'lucide-react';
 import {
   ALL_UNIQUE_CHAPTERS,
   LANGUAGE_TRACKS,
@@ -10,9 +9,11 @@ import {
 } from '../data/languageTracks';
 import { computeLevel, type ProgressSnapshot } from '../utils/testRunner';
 import type { PracticeLog } from '../utils/streakCalendar';
+import type { ThemePreset } from '../utils/themes';
 import { buildLayeredSvg } from '../utils/svgLayers';
 import { SafeSvgPreview } from './SafeSvgPreview';
 import { StreakCalendarWidget } from './StreakCalendarWidget';
+import { SkillRadarPanel } from './SkillRadarPanel';
 
 interface ChaptersViewProps {
   progress: ProgressSnapshot;
@@ -20,6 +21,10 @@ interface ChaptersViewProps {
   selectedLanguage: LanguageId;
   onSelectLanguage: (lang: LanguageId) => void;
   isDark: boolean;
+  activePreset: ThemePreset;
+  demoMode: boolean;
+  onToggleDemoMode: () => void;
+  onOpenShareCard: () => void;
   onToggleTheme: () => void;
   onOpenChallenge: (challengeId: string) => void;
   onOpenStudio: (challengeId: string) => void;
@@ -29,7 +34,7 @@ interface ChaptersViewProps {
 type DifficultyFilter = 'All' | 'Beginner' | 'Easy' | 'Intermediate';
 
 const FROSTED_CARD =
-  'bg-white/88 dark:bg-slate-900/86 backdrop-blur-md border border-slate-200/85 dark:border-slate-700/70 shadow-sm';
+  'bg-white/72 dark:bg-slate-900/66 backdrop-blur-md border border-white/75 dark:border-slate-700/65 shadow-lg shadow-slate-900/5 dark:shadow-black/30';
 
 function RevealSection({
   children,
@@ -44,13 +49,16 @@ function RevealSection({
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState<boolean>(() => {
-    if (immediate) return true;
     if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return true;
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   });
 
   useEffect(() => {
     if (visible) return;
+    if (immediate) {
+      const raf = window.requestAnimationFrame(() => setVisible(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
     const node = ref.current;
     if (!node || typeof IntersectionObserver === 'undefined') {
       setVisible(true);
@@ -67,19 +75,19 @@ function RevealSection({
           }
         }
       },
-      { threshold: 0.08, rootMargin: '0px 0px -32px 0px' },
+      { threshold: 0.08, rootMargin: '0px 0px -36px 0px' },
     );
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [visible]);
+  }, [immediate, visible]);
 
   return (
     <div
       ref={ref}
       style={{ transitionDelay: visible && delayMs > 0 ? `${delayMs}ms` : '0ms' }}
       className={`transition-all duration-700 ease-out will-change-transform ${
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-5'
+        visible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-7 scale-[0.985]'
       } ${className}`}
     >
       {children}
@@ -93,6 +101,10 @@ export function ChaptersView({
   selectedLanguage,
   onSelectLanguage,
   isDark,
+  activePreset,
+  demoMode,
+  onToggleDemoMode,
+  onOpenShareCard,
   onToggleTheme,
   onOpenChallenge,
   onOpenStudio,
@@ -123,21 +135,21 @@ export function ChaptersView({
   };
 
   return (
-    <div className="space-y-8 pb-8">
-      {/* Hero Split */}
+    <div className="space-y-10 sm:space-y-12 pb-10">
+      {/* Hero Split — Left frosted workspace card, Right open live 3D Aurora Observatory window */}
       <RevealSection immediate>
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch lg:min-h-[420px]">
           <div
-            className={`lg:col-span-7 ${FROSTED_CARD} rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6 transition-shadow duration-300 hover:shadow-md`}
+            className={`lg:col-span-6 ${FROSTED_CARD} rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-6 transition-shadow duration-300 hover:shadow-xl`}
           >
           <div className="space-y-3">
-            <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+            <p className="text-sm font-semibold text-indigo-700 dark:text-teal-300">
               8 Unique Language Tracks · {ALL_UNIQUE_CHAPTERS.length} Original Chapters
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
               Every language teaches its own unique approach
             </h1>
-            <p className="text-base text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
+            <p className="text-base text-slate-700 dark:text-slate-200 max-w-xl leading-relaxed">
               No recycled problems. Each of the 8 languages has 4 original story chapters crafted around its signature idioms, from Python comprehensions and Rust enums to C pointers and Go error returns.
             </p>
           </div>
@@ -146,7 +158,7 @@ export function ChaptersView({
             <button
               type="button"
               onClick={() => onOpenChallenge(nextChapter.id)}
-              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
             >
               <span>
                 {trackSolvedCount === 0
@@ -161,7 +173,7 @@ export function ChaptersView({
             <button
               type="button"
               onClick={() => onOpenStudio(nextChapter.id)}
-              className="min-h-[48px] inline-flex items-center justify-center px-5 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[48px] inline-flex items-center justify-center px-5 py-3 rounded-xl border border-slate-300/80 dark:border-slate-600/80 bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Open Layer Studio
             </button>
@@ -170,39 +182,65 @@ export function ChaptersView({
               type="button"
               onClick={onToggleTheme}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+              className="min-h-[48px] min-w-[48px] inline-flex items-center justify-center rounded-xl border border-slate-300/80 dark:border-slate-600/80 bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
             >
               {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-700/60">
+            <button
+              type="button"
+              onClick={onToggleDemoMode}
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                demoMode
+                  ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                  : 'border border-indigo-200 dark:border-indigo-800 bg-indigo-50/75 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100/80'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{demoMode ? 'Exit Demo Mode' : 'Try Demo Showcase'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenShareCard}
+              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300/70 dark:border-slate-600/70 bg-white/75 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share Story Card</span>
+            </button>
+          </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 relative min-h-[220px]">
-          {!failedImages.hero ? (
-            <img
-              src={HERO_IMAGE_URL}
-              alt="A young traveler holding a glowing emerald lantern along a winding path toward a floating lighthouse"
-              referrerPolicy="no-referrer"
-              onError={() => setFailedImages((prev) => ({ ...prev, hero: true }))}
-              className="w-full h-full object-cover lg:h-full"
-            />
-          ) : (
-            <SafeSvgPreview
-              svg={buildLayeredSvg(
-                activeTrack.chapters[0].id,
-                activeTrack.chapters[0].defaultLayers,
-                activeTrack.chapters[0].sceneTheme,
-              )}
-              className="w-full h-full"
-            />
-          )}
+        {/* Unobstructed live window straight onto the animated 3D Aurora Observatory */}
+        <div className="lg:col-span-6 relative min-h-[260px] lg:min-h-full rounded-2xl bg-transparent flex items-end justify-between p-1 sm:p-2">
+          <div className="bg-white/75 dark:bg-slate-900/70 backdrop-blur-md border border-white/75 dark:border-slate-700/60 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-4 w-full shadow-sm">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-indigo-700 dark:text-teal-300">
+                Aurora Observatory
+              </p>
+              <p className="text-xs text-slate-700 dark:text-slate-300 truncate">
+                Scroll to glide through 3D portals &amp; aurora skies
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                document.getElementById('workspace-tracks')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <span>Explore</span>
+              <ArrowDown className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </section>
       </RevealSection>
 
       {/* Language Track Selector + Approach Card */}
-      <RevealSection delayMs={60}>
-      <section className="space-y-4" aria-label="Choose programming language track">
+      <RevealSection delayMs={80}>
+      <section id="workspace-tracks" className="space-y-4 scroll-mt-20" aria-label="Choose programming language track">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white drop-shadow-sm">
             Choose Your Language Track
@@ -231,7 +269,7 @@ export function ChaptersView({
                 className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2 cursor-pointer ${
                   active
                     ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
-                    : 'bg-white/88 dark:bg-slate-900/86 backdrop-blur-md border border-slate-200/85 dark:border-slate-700/70 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
+                    : 'bg-white/84 dark:bg-slate-900/78 backdrop-blur-md border border-white/80 dark:border-slate-700/70 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800'
                 }`}
               >
                 <span className="font-mono text-xs opacity-65">.{track.extension}</span>
@@ -362,6 +400,18 @@ export function ChaptersView({
           practiceLog={practiceLog}
           onClaimReward={onClaimStreakReward}
           onStartPractice={() => onOpenChallenge(nextChapter.id)}
+        />
+      </RevealSection>
+
+      {/* Adaptive Skill Radar & AI Mentor Path */}
+      <RevealSection delayMs={110}>
+        <SkillRadarPanel
+          progress={progress}
+          activePreset={activePreset}
+          onJumpToLanguage={(lang) => {
+            onSelectLanguage(lang);
+            document.getElementById('workspace-tracks')?.scrollIntoView({ behavior: 'smooth' });
+          }}
         />
       </RevealSection>
 

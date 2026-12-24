@@ -7,6 +7,7 @@ import {
   Flame,
   Layers,
   Lock,
+  Share2,
   Sparkles,
   Trophy,
   UserCheck,
@@ -21,6 +22,7 @@ interface RanksViewProps {
   leaderboardRows: PeerLeaderboardRow[];
   leaderboardLoading: boolean;
   onSignIn: () => void;
+  onOpenShareCard?: () => void;
 }
 
 function renderBadgeIcon(icon: BadgeDef['icon']) {
@@ -47,6 +49,7 @@ export function RanksView({
   leaderboardRows,
   leaderboardLoading,
   onSignIn,
+  onOpenShareCard,
 }: RanksViewProps) {
   const [tab, setTab] = useState<'leaderboard' | 'badges'>('leaderboard');
   const earnedSet = new Set(progress.earnedBadgeIds);
@@ -120,6 +123,17 @@ export function RanksView({
             Badges ({earnedSet.size}/{BADGE_DEFS.length})
           </button>
         </div>
+
+        {onOpenShareCard && (
+          <button
+            type="button"
+            onClick={onOpenShareCard}
+            className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share Card</span>
+          </button>
+        )}
       </div>
 
       {!userUid && (

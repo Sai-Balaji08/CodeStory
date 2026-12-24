@@ -32,26 +32,26 @@ export interface SampledAtmosphere {
  * Opposite cadence and mood from the landing page's outdoor coastal journey.
  */
 export const OBSERVATORY_WAYPOINTS: readonly CameraWaypoint3D[] = [
-  { t: 0.0, pos: [1.4, 3.0, 12.6], look: [0.0, 2.3, -2.0] },
-  { t: 0.34, pos: [-1.4, 3.4, -15.5], look: [0.0, 2.5, -30.0] },
-  { t: 0.68, pos: [1.5, 3.7, -43.5], look: [0.0, 2.3, -58.0] },
-  { t: 1.0, pos: [-1.2, 3.6, -70.8], look: [0.0, 2.8, -85.0] },
+  { t: 0.0, pos: [-1.4, 2.85, 11.4], look: [0.9, 2.65, -0.5] },
+  { t: 0.34, pos: [2.2, 3.2, -16.2], look: [-0.8, 2.5, -29.0] },
+  { t: 0.68, pos: [-2.1, 3.4, -44.0], look: [0.7, 2.4, -57.0] },
+  { t: 1.0, pos: [1.6, 3.5, -71.5], look: [-0.5, 2.9, -85.0] },
 ];
 
-// Light theme: Alabaster Morning -> Mist Lavender -> Seafoam Aurora -> Pale Rose Dawn
+// Light theme: Morning Sky -> Mist Lavender -> Seafoam Aurora -> Pale Rose Dawn
 export const OBSERVATORY_LIGHT_STOPS: readonly SkyPaletteStop[] = [
-  { t: 0.0, hex: '#E4EEF9', fogDensity: 0.022, keyIntensity: 1.55, hemiIntensity: 1.05, rimHex: '#6366F1' },
-  { t: 0.34, hex: '#E6E2F6', fogDensity: 0.022, keyIntensity: 1.48, hemiIntensity: 1.0, rimHex: '#14B8A6' },
-  { t: 0.68, hex: '#DAF0EC', fogDensity: 0.021, keyIntensity: 1.44, hemiIntensity: 0.98, rimHex: '#0EA5E9' },
-  { t: 1.0, hex: '#F3E5E3', fogDensity: 0.023, keyIntensity: 1.5, hemiIntensity: 0.96, rimHex: '#F59E0B' },
+  { t: 0.0, hex: '#DCEEFF', fogDensity: 0.017, keyIntensity: 1.6, hemiIntensity: 1.1, rimHex: '#6366F1' },
+  { t: 0.34, hex: '#E2D9FA', fogDensity: 0.017, keyIntensity: 1.52, hemiIntensity: 1.05, rimHex: '#14B8A6' },
+  { t: 0.68, hex: '#C5EFE6', fogDensity: 0.016, keyIntensity: 1.48, hemiIntensity: 1.02, rimHex: '#0EA5E9' },
+  { t: 1.0, hex: '#FADCD5', fogDensity: 0.018, keyIntensity: 1.55, hemiIntensity: 1.0, rimHex: '#F59E0B' },
 ];
 
-// Dark theme: Obsidian Indigo -> Cosmic Teal -> Midnight Amethyst -> Starlit Slate
+// Dark theme: Deep Indigo -> Cosmic Aurora Teal -> Royal Amethyst -> Starlit Twilight Gold
 export const OBSERVATORY_DARK_STOPS: readonly SkyPaletteStop[] = [
-  { t: 0.0, hex: '#091122', fogDensity: 0.026, keyIntensity: 1.18, hemiIntensity: 0.56, rimHex: '#2DD4BF' },
-  { t: 0.34, hex: '#071D2B', fogDensity: 0.025, keyIntensity: 1.12, hemiIntensity: 0.54, rimHex: '#38BDF8' },
-  { t: 0.68, hex: '#14122E', fogDensity: 0.026, keyIntensity: 1.08, hemiIntensity: 0.52, rimHex: '#A78BFA' },
-  { t: 1.0, hex: '#0D1526', fogDensity: 0.024, keyIntensity: 1.15, hemiIntensity: 0.56, rimHex: '#F59E0B' },
+  { t: 0.0, hex: '#070E1F', fogDensity: 0.019, keyIntensity: 1.28, hemiIntensity: 0.62, rimHex: '#2DD4BF' },
+  { t: 0.34, hex: '#062433', fogDensity: 0.018, keyIntensity: 1.22, hemiIntensity: 0.58, rimHex: '#38BDF8' },
+  { t: 0.68, hex: '#1B1138', fogDensity: 0.019, keyIntensity: 1.18, hemiIntensity: 0.56, rimHex: '#A78BFA' },
+  { t: 1.0, hex: '#24162D', fogDensity: 0.018, keyIntensity: 1.25, hemiIntensity: 0.6, rimHex: '#F59E0B' },
 ];
 
 export function clamp01(value: number): number {
@@ -113,8 +113,17 @@ export function sampleCameraPose(
   };
 }
 
-export function sampleAtmosphere(progress: number, isDark: boolean): SampledAtmosphere {
-  const stops = isDark ? OBSERVATORY_DARK_STOPS : OBSERVATORY_LIGHT_STOPS;
+export function sampleAtmosphere(
+  progress: number,
+  isDark: boolean,
+  customStops?: readonly SkyPaletteStop[],
+): SampledAtmosphere {
+  const stops =
+    customStops && customStops.length >= 2
+      ? customStops
+      : isDark
+        ? OBSERVATORY_DARK_STOPS
+        : OBSERVATORY_LIGHT_STOPS;
   const p = clamp01(progress);
   let a = stops[0];
   let b = stops[stops.length - 1];

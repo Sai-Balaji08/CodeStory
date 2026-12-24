@@ -1,5 +1,5 @@
-const CACHE_VERSION = 'storycode-shell-v2';
-const RUNTIME_CACHE = 'storycode-runtime-v2';
+const CACHE_VERSION = 'storycode-shell-v4';
+const RUNTIME_CACHE = 'storycode-runtime-v4';
 const FONT_CACHE = 'storycode-fonts-v1';
 const SYNC_TAG = 'storycode-progress-sync';
 
@@ -64,7 +64,14 @@ self.addEventListener('sync', (event) => {
 
 function isCacheableStaticRequest(url) {
   if (url.pathname.includes('/api/')) return false;
-  if (url.pathname.startsWith('/@vite') || url.pathname.startsWith('/@fs')) return false;
+  if (
+    url.pathname.startsWith('/@vite') ||
+    url.pathname.startsWith('/@fs') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
+    return false;
+  }
   return /\.(?:js|mjs|css|svg|png|jpg|jpeg|webp|woff|woff2|ico|webmanifest)$/i.test(url.pathname);
 }
 

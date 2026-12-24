@@ -172,5 +172,24 @@ service cloud.firestore {
         ]);
       allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
     }
+
+    match /duels/{roomId} {
+      allow get: if isVerified() && isValidId(roomId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(roomId)
+        && incoming().roomId == roomId
+        && incoming().hostUid == request.auth.uid
+        && incoming().status in ['waiting', 'racing', 'finished']
+        && incoming().players is map
+        && incoming().players.size() <= 16;
+      allow update: if isVerified()
+        && isValidId(roomId)
+        && incoming().roomId == roomId
+        && incoming().status in ['waiting', 'racing', 'finished']
+        && incoming().players is map
+        && incoming().players.size() <= 16;
+      allow delete: if isVerified() && isValidId(roomId) && existing().hostUid == request.auth.uid;
+    }
   }
 }

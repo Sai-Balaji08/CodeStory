@@ -102,7 +102,7 @@ export function StreakCalendarWidget({
   return (
     <section
       aria-label="Daily streak calendar and bonus rewards"
-      className="bg-white/88 dark:bg-slate-900/86 backdrop-blur-md border border-slate-200/85 dark:border-slate-700/70 shadow-sm rounded-2xl p-5 sm:p-6 space-y-5"
+      className="bg-white/72 dark:bg-slate-900/66 backdrop-blur-md border border-white/75 dark:border-slate-700/65 shadow-lg shadow-slate-900/5 dark:shadow-black/30 rounded-2xl p-5 sm:p-6 space-y-5"
     >
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { BookOpen, Code2, Layers, LogIn, LogOut, MailCheck, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Code2, Layers, LogIn, LogOut, MailCheck, Sparkles, Swords, Trophy, Volume2, VolumeX } from 'lucide-react';
 import {
   BADGE_DEFS,
   COMMUNITY_PEERS,
@@ -57,9 +57,20 @@ import { LandingPageView } from './components/LandingPageView';
 import { AuthModal, type AuthMode } from './components/AuthModal';
 import { OfflineSyncBanner } from './components/OfflineSyncBanner';
 import { Workspace3DScene } from './components/Workspace3DScene';
+import { ThemePickerMenu } from './components/ThemePickerMenu';
+import { DuelArenaView } from './components/DuelArenaView';
+import { ShareCardModal } from './components/ShareCardModal';
 import { clamp01 } from './utils/workspaceTheme3D';
+import {
+  getDefaultPresetForMode,
+  getThemePreset,
+  loadThemePreset,
+  saveThemePreset,
+  type ThemePresetId,
+} from './utils/themes';
+import { createDemoShowcaseState } from './utils/duelEngine';
 
-type ViewId = 'landing' | 'chapters' | 'editor' | 'studio' | 'ranks';
+type ViewId = 'landing' | 'chapters' | 'editor' | 'duel' | 'studio' | 'ranks';
 
 function buildInitialLayersMap(): Record<string, SvgLayerDef[]> {
   const map: Record<string, SvgLayerDef[]> = {};
@@ -85,8 +96,12 @@ function StoryCodeApp() {
   const [progress, setProgress] = useState<ProgressSnapshot>(() => loadLocalProgress());
   const [practiceLog, setPracticeLog] = useState<PracticeLog>(() => loadPracticeLog());
   const [layersMap, setLayersMap] = useState<Record<string, SvgLayerDef[]>>(buildInitialLayersMap);
-  const [isDark, setIsDark] = useState<boolean>(false);
+  const [themePresetId, setThemePresetId] = useState<ThemePresetId>(() => loadThemePreset());
+  const activePreset = getThemePreset(themePresetId);
+  const isDark = activePreset.mode === 'dark';
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => loadSoundPreference());
+  const [demoMode, setDemoMode] = useState<boolean>(false);
+  const [shareCardOpen, setShareCardOpen] = useState<boolean>(false);
 
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -106,6 +121,8 @@ function StoryCodeApp() {
   const soundTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const syncQueueRef = useRef<QueuedSyncOperation[]>(syncQueue);
   const isFlushingRef = useRef(false);
+  const demoSnapshotRef = useRef<{ progress: ProgressSnapshot; practiceLog: PracticeLog } | null>(null);
+  const demoModeRef = useRef<boolean>(false);
   const chaptersScrollRef = useRef<number>(0);
   const chaptersScrollBarRef = useRef<HTMLDivElement | null>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(false);
@@ -150,10 +167,21 @@ function StoryCodeApp() {
     setSelectedChallengeId(firstUnsolved.id);
   };
 
-  // Apply Tailwind v4 dark class to documentElement
+  // Apply Tailwind v4 dark class & persist active theme preset
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
-  }, [isDark]);
+    saveThemePreset(themePresetId);
+  }, [isDark, themePresetId]);
+
+  useEffect(() => {
+    demoModeRef.current = demoMode;
+  }, [demoMode]);
+
+  useEffect(() => {
+    if (view !== 'landing') {
+      window.scrollTo({ top: 0 });
+    }
+  }, [view]);
 
   // Respect prefers-reduced-motion for post-login 3D scroll scene
   useEffect(() => {
@@ -197,14 +225,18 @@ function StoryCodeApp() {
     };
   }, [view, selectedLanguage]);
 
-  // Persist local guest copy whenever progress changes
+  // Persist local guest copy whenever progress changes (skip while previewing Demo Showcase)
   useEffect(() => {
-    saveLocalProgress(progress);
+    if (!demoModeRef.current) {
+      saveLocalProgress(progress);
+    }
   }, [progress]);
 
-  // Persist daily practice calendar log whenever updated
+  // Persist daily practice calendar log whenever updated (skip while previewing Demo Showcase)
   useEffect(() => {
-    savePracticeLog(practiceLog);
+    if (!demoModeRef.current) {
+      savePracticeLog(practiceLog);
+    }
   }, [practiceLog]);
 
   // Flush queued progress updates to Firestore when online and signed in
@@ -346,6 +378,7 @@ function StoryCodeApp() {
 
   // Sync progress to Firestore whenever signed in; queue offline or on network failure
   const syncProgressRemote = (next: ProgressSnapshot) => {
+    if (demoModeRef.current) return;
     const activeUser = userRef.current;
     if (!activeUser || !activeUser.emailVerified) return;
 
@@ -563,9 +596,53 @@ function StoryCodeApp() {
     }
   };
 
+  const handleToggleDemoMode = () => {
+    if (!demoMode) {
+      demoSnapshotRef.current = {
+        progress: progressRef.current,
+        practiceLog,
+      };
+      const demo = createDemoShowcaseState();
+      demoModeRef.current = true;
+      setDemoMode(true);
+      progressRef.current = demo.progress;
+      setProgress(demo.progress);
+      setPracticeLog(demo.practiceLog);
+      setToast('Demo Mode active — showcasing a 14-day, 18-chapter profile.');
+    } else {
+      const snap = demoSnapshotRef.current;
+      demoModeRef.current = false;
+      setDemoMode(false);
+      if (snap) {
+        progressRef.current = snap.progress;
+        setProgress(snap.progress);
+        setPracticeLog(snap.practiceLog);
+      }
+      demoSnapshotRef.current = null;
+      setToast('Exited Demo Mode — your real progress is restored.');
+    }
+  };
+
+  const handleToggleQuickTheme = () => {
+    setThemePresetId(getDefaultPresetForMode(isDark ? 'light' : 'dark'));
+  };
+
+  const handleDuelVictory = (chapter: UniqueChapter) => {
+    setPracticeLog((prevLog) => recordPracticeDay(prevLog));
+    applyProgressUpdate(
+      (prev) => ({
+        ...prev,
+        xp: prev.xp + 80,
+      }),
+      `Duel victory on "${chapter.title}" (+80 XP)!`,
+      'challenge_complete',
+    );
+  };
+
   const navItems: { id: Exclude<ViewId, 'landing'>; label: string; icon: typeof BookOpen }[] = [
     { id: 'chapters', label: 'Chapters', icon: BookOpen },
     { id: 'editor', label: 'Code', icon: Code2 },
+    { id: 'duel', label: 'Duel', icon: Swords },
     { id: 'studio', label: 'Studio', icon: Layers },
     { id: 'ranks', label: 'Ranks', icon: Trophy },
   ];
@@ -600,14 +677,16 @@ function StoryCodeApp() {
 
   return (
     <div
+      style={view === 'chapters' ? undefined : { backgroundColor: activePreset.appBgHex }}
       className={`relative min-h-screen flex flex-col overflow-x-clip text-slate-900 dark:text-slate-100 transition-colors duration-500 ${
-        view === 'chapters' ? 'bg-transparent' : 'bg-[#F6F8FA] dark:bg-[#0B1220]'
+        view === 'chapters' ? 'bg-transparent' : ''
       }`}
     >
       {view === 'chapters' && (
         <Workspace3DScene
           scrollProgressRef={chaptersScrollRef}
           isDark={isDark}
+          themePreset={activePreset}
           reducedMotion={prefersReducedMotion}
         />
       )}
@@ -646,6 +725,13 @@ function StoryCodeApp() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ThemePickerMenu
+              activePreset={activePreset}
+              onSelectPreset={(id) => {
+                setThemePresetId(id);
+                setToast(`Switched theme to ${getThemePreset(id).name}`);
+              }}
+            />
             <button
               type="button"
               onClick={() => setSoundEnabled((enabled) => !enabled)}
@@ -681,7 +767,7 @@ function StoryCodeApp() {
           <div
             ref={chaptersScrollBarRef}
             aria-hidden="true"
-            className="absolute left-0 right-0 bottom-0 h-[2px] bg-gradient-to-r from-indigo-500 via-teal-400 to-rose-400 origin-left pointer-events-none"
+            className={`absolute left-0 right-0 bottom-0 h-[2px] bg-gradient-to-r ${activePreset.progressBarGradient} origin-left pointer-events-none`}
             style={{ transform: 'scaleX(0)' }}
           />
         )}
@@ -727,6 +813,25 @@ function StoryCodeApp() {
             </div>
           </div>
         )}
+        {demoMode && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-5 rounded-xl border border-amber-400/70 bg-amber-100/90 dark:bg-amber-950/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-semibold text-amber-950 dark:text-amber-200"
+          >
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>Hackathon Demo Mode active — viewing a 14-day, 18-chapter sample profile (your real data is safe).</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleDemoMode}
+              className="min-h-[32px] px-3 py-1 rounded-lg bg-amber-900 dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-bold cursor-pointer whitespace-nowrap"
+            >
+              Exit Demo
+            </button>
+          </div>
+        )}
         {view === 'chapters' && (
           <ChaptersView
             progress={progress}
@@ -734,7 +839,11 @@ function StoryCodeApp() {
             selectedLanguage={selectedLanguage}
             onSelectLanguage={handleSelectLanguage}
             isDark={isDark}
-            onToggleTheme={() => setIsDark((d) => !d)}
+            activePreset={activePreset}
+            demoMode={demoMode}
+            onToggleDemoMode={handleToggleDemoMode}
+            onOpenShareCard={() => setShareCardOpen(true)}
+            onToggleTheme={handleToggleQuickTheme}
             onOpenChallenge={(id) => {
               setSelectedChallengeId(id);
               setView('editor');
@@ -763,6 +872,17 @@ function StoryCodeApp() {
           />
         )}
 
+        {view === 'duel' && (
+          <DuelArenaView
+            selectedLanguage={selectedLanguage}
+            activeChapter={activeChapter}
+            userUid={user?.uid ?? null}
+            userDisplayName={user?.displayName ?? null}
+            isVerified={Boolean(user?.emailVerified)}
+            onDuelVictory={handleDuelVictory}
+          />
+        )}
+
         {view === 'studio' && (
           <LayerStudioView
             activeTrack={activeTrack}
@@ -784,6 +904,7 @@ function StoryCodeApp() {
             leaderboardRows={leaderboardRows}
             leaderboardLoading={leaderboardLoading}
             onSignIn={handleSignIn}
+            onOpenShareCard={() => setShareCardOpen(true)}
           />
         )}
       </main>
@@ -802,7 +923,7 @@ function StoryCodeApp() {
       {/* Mobile Android Bottom Tab Bar (64px + safe area <= 15% cap with 56px header) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -824,6 +945,13 @@ function StoryCodeApp() {
           );
         })}
       </nav>
+      <ShareCardModal
+        isOpen={shareCardOpen}
+        onClose={() => setShareCardOpen(false)}
+        progress={progress}
+        displayName={demoMode ? 'Judge Showcase' : user?.displayName || 'StoryCode Learner'}
+        activePreset={activePreset}
+      />
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}

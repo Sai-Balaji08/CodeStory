@@ -430,6 +430,100 @@ app.post('/api/score', async (req, res) => {
   }
 });
 
+app.post('/api/voice-to-code', async (req, res) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({ error: 'GEMINI_API_KEY not configured — using local synthesizer.' });
+    return;
+  }
+  const instruction = typeof req.body?.instruction === 'string' ? req.body.instruction.slice(0, 400).trim() : '';
+  const languageName = typeof req.body?.languageName === 'string' ? req.body.languageName.slice(0, 32) : 'JavaScript';
+  const functionName = typeof req.body?.functionName === 'string' ? req.body.functionName.slice(0, 64) : 'solve';
+  if (!instruction) {
+    res.status(400).json({ error: 'Plain-English instruction is required.' });
+    return;
+  }
+  try {
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      store: false,
+      system_instruction:
+        `You turn short spoken or plain-English coding requests into concise, idiomatic ${languageName} snippets. Return ONLY valid JSON with snippet and a brief one-sentence explanation.`,
+      input: JSON.stringify({ languageName, functionName, instruction }),
+      generation_config: { thinking_level: 'low' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            snippet: { type: 'string' },
+            explanation: { type: 'string' },
+          },
+          required: ['snippet', 'explanation'],
+        },
+      },
+    });
+    const text = interaction.output_text?.trim();
+    if (!text) {
+      res.status(502).json({ error: 'No snippet returned.' });
+      return;
+    }
+    res.json(JSON.parse(text));
+  } catch (err) {
+    console.error('Voice-to-code error:', err);
+    res.status(502).json({ error: 'Could not generate snippet right now.' });
+  }
+});
+
+app.post('/api/adaptive-challenge', async (req, res) => {
+  const ai = getGeminiClient();
+  if (!ai) {
+    res.status(503).json({ error: 'GEMINI_API_KEY not configured — using local mentor challenge.' });
+    return;
+  }
+  const weakestLanguage = typeof req.body?.weakestLanguage === 'string' ? req.body.weakestLanguage.slice(0, 32) : 'Rust';
+  const weakestConcept = typeof req.body?.weakestConcept === 'string' ? req.body.weakestConcept.slice(0, 48) : 'Core Logic';
+  const masteryPct = typeof req.body?.masteryPct === 'number' ? Math.max(0, Math.min(100, Math.round(req.body.masteryPct))) : 0;
+
+  try {
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      store: false,
+      system_instruction:
+        'You are StoryCode Mentor. Craft a fun, bite-sized story coding drill targeting the learner weakest language and concept. Return strictly JSON.',
+      input: JSON.stringify({ weakestLanguage, weakestConcept, masteryPct }),
+      generation_config: { thinking_level: 'low' },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            languageName: { type: 'string' },
+            concept: { type: 'string' },
+            prompt: { type: 'string' },
+            starterSnippet: { type: 'string' },
+            hint: { type: 'string' },
+            xpBonus: { type: 'number' },
+          },
+          required: ['title', 'languageName', 'concept', 'prompt', 'starterSnippet', 'hint', 'xpBonus'],
+        },
+      },
+    });
+    const text = interaction.output_text?.trim();
+    if (!text) {
+      res.status(502).json({ error: 'No challenge returned.' });
+      return;
+    }
+    res.json(JSON.parse(text));
+  } catch (err) {
+    console.error('Adaptive challenge error:', err);
+    res.status(502).json({ error: 'Could not generate adaptive challenge.' });
+  }
+});
+
 async function startServer() {
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');

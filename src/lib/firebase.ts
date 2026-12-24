@@ -18,6 +18,7 @@ import {
   getDocs,
   getFirestore,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -26,6 +27,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { ProgressSnapshot } from '../utils/testRunner';
+import type { DuelRoomState } from '../utils/duelEngine';
 import type { PeerLeaderboardRow } from '../data/challenges';
 
 const app = initializeApp(firebaseConfig);
@@ -228,4 +230,40 @@ export async function fetchLeaderboard(): Promise<PeerLeaderboardRow[]> {
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export async function createOrUpdateDuelRoom(
+  roomId: string,
+  state: DuelRoomState,
+): Promise<void> {
+  const safeId = roomId.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
+  await setDoc(doc(db, 'duels', safeId), {
+    roomId: safeId,
+    hostUid: state.hostUid,
+    chapterId: state.chapterId.slice(0, 64),
+    languageId: state.languageId.slice(0, 16),
+    status: state.status,
+    players: state.players,
+    updatedAtMs: Date.now(),
+  });
+}
+
+export function subscribeDuelRoom(
+  roomId: string,
+  onChange: (room: DuelRoomState | null) => void,
+): () => void {
+  const safeId = roomId.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12);
+  return onSnapshot(
+    doc(db, 'duels', safeId),
+    (snap) => {
+      if (!snap.exists()) {
+        onChange(null);
+        return;
+      }
+      onChange(snap.data() as DuelRoomState);
+    },
+    () => {
+      onChange(null);
+    },
+  );
 }

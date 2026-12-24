@@ -26,8 +26,10 @@ import {
   type RunTestsSummary,
 } from '../utils/testRunner';
 import { loadDraftCode, saveDraftCode } from '../utils/progress';
-import { buildLayeredSvg } from '../utils/svgLayers';
-import { SafeSvgPreview } from './SafeSvgPreview';
+import { StoryPlaybackStage } from './StoryPlaybackStage';
+import { StepDebuggerPanel } from './StepDebuggerPanel';
+import { CodeDiffPanel } from './CodeDiffPanel';
+import { VoiceToCodeBar } from './VoiceToCodeBar';
 
 export type HintLevel = 'gentle' | 'guided' | 'walkthrough';
 
@@ -370,12 +372,14 @@ export function CodeEditorView({
             </button>
 
             <div className={`${showStoryMobile ? 'block' : 'hidden'} lg:block`}>
-              <div className="aspect-[16/9] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <SafeSvgPreview
-                  svg={buildLayeredSvg(chapter.id, layers, chapter.sceneTheme)}
-                  className="w-full h-full"
-                />
-              </div>
+              <StoryPlaybackStage
+                chapterId={chapter.id}
+                chapterTitle={chapter.title}
+                sceneTheme={chapter.sceneTheme}
+                layers={layers}
+                summary={summary}
+                running={running}
+              />
               <div className="p-5 space-y-3">
                 <h2 className="hidden lg:block font-display text-lg font-bold text-slate-900 dark:text-white">
                   Story Mission
@@ -624,6 +628,14 @@ export function CodeEditorView({
               />
             </div>
 
+            {/* Voice-to-Code & Plain-English Accessibility Bar */}
+            <VoiceToCodeBar
+              languageName={track.name}
+              languageId={selectedLanguage}
+              functionName={chapter.functionName}
+              onInsertCode={insertSnippet}
+            />
+
             {/* Android Quick-Insert Keyboard Rail */}
             <div className="px-3 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-2">
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin" aria-label="Quick insert symbols">
@@ -791,6 +803,23 @@ export function CodeEditorView({
               })}
             </div>
           </section>
+
+          {/* Visual Step-by-Step Code Debugger & Memory Tracer */}
+          <StepDebuggerPanel
+            code={code}
+            languageId={selectedLanguage}
+            languageName={track.name}
+            functionName={chapter.functionName}
+            firstTestInput={chapter.tests[0]?.args ?? []}
+          />
+
+          {/* Before / After Idiomatic Code Diff */}
+          <CodeDiffPanel
+            userCode={code}
+            solutionCode={chapter.solutionCode}
+            languageName={track.name}
+            onApplySolution={handleShowSolution}
+          />
         </div>
       </div>
     </div>
